@@ -1,3 +1,4 @@
+import {getWaterMask,rasterLandMask} from './water-mask.js';
 // CRUDO's own non-photographic terrain palette. The downloaded PNGs encode
 // elevation, not satellite pictures. Every visible tile is painted locally.
 const SIZE=256, EARTH=40075016.68557849;
@@ -16,9 +17,9 @@ function noise(x,y){
  return (hash(i,j)*(1-a)+hash(i+1,j)*a)*(1-b)+(hash(i,j+1)*(1-a)+hash(i+1,j+1)*a)*b;
 }
 export function elevation(r,g,b){return r*256+g+b/256-32768;}
-export function terrainColor(h,lon,lat,slope,light,grain){
- if(h<-2){
-  const c=mix(shallow,sea,smooth(15,2200,-h));
+export function terrainColor(h,lon,lat,slope,light,grain,isWater=h<-2,depth=h){
+ if(isWater){
+  const c=mix(shallow,sea,smooth(15,2200,Math.max(0,-depth)));
   return c.map(v=>clamp(v+(light-0.65)*10+grain*2,0,255));
  }
  // Approximate climatic zones, never political territories.
@@ -37,7 +38,18 @@ export function terrainColor(h,lon,lat,slope,light,grain){
  const shade=.72+.41*light;
  return c.map(v=>clamp(v*shade+grain*10,0,255));
 }
-export function paintTile(image,x,y,z){
+export function bathymetryPixel(x,y,z,i,j){
+ const level=Math.min(z,10),factor=2**(z-level);
+ return {x:Math.floor(x/factor),y:Math.floor(y/factor),z:level,i:Math.floor(((x%factor)*SIZE+i)/factor),j:Math.floor(((y%factor)*SIZE+j)/factor)};
+}
+function readDem(image){
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=SIZE;
+ const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0,SIZE,SIZE);
+ const d=ctx.getImageData(0,0,SIZE,SIZE).data,dem=new Float32Array(SIZE*SIZE);
+ for(let i=0;i<dem.length;i++)dem[i]=elevation(d[i*4],d[i*4+1],d[i*4+2]);
+ return dem;
+}
+export function paintTile(image,x,y,z,landMask,parentDepth){
  const canvas=document.createElement('canvas');canvas.width=canvas.height=SIZE;
  const ctx=canvas.getContext('2d',{willReadFrequently:true});
  ctx.drawImage(image,0,0,SIZE,SIZE);
@@ -56,27 +68,53 @@ export function paintTile(image,x,y,z){
    const slope=Math.hypot(dx,dy),ex=1.8;
    const light=clamp((.78+ex*(dx*.44+dy*.44))/Math.hypot(1,dx*ex,dy*ex));
    const grain=(noise(gx/9,gy/9)-.5)*.8+(hash(gx,gy)-.5)*.35;
-   const c=terrainColor(h,lon,lat,slope,light,grain),k=(j*SIZE+i)*4;
+   const index=j*SIZE+i,k=index*4,land=landMask[index]/255;
+   let c;
+   if(land>0)c=terrainColor(h,lon,lat,slope,light,grain,false);
+   if(land<1){
+    const p=bathymetryPixel(x,y,z,i,j);
+    const depth=parentDepth?parentDepth[p.j*SIZE+p.i]:z<=10?h:-2200;
+    // Depth only affects the blue shade; it can never turn water into land.
+    const water=terrainColor(h,lon,lat,0,.65,0,true,depth);
+    c=land===0?water:mix(water,c,land);
+   }
    d[k]=c[0];d[k+1]=c[1];d[k+2]=c[2];d[k+3]=255;
   }
  }
  ctx.putImageData(pixels,0,0);return canvas;
 }
+const DEM='https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
+const depthCache=new Map();
+function bathymetry(C,x,y,z){
+ if(z<=10)return Promise.resolve(null);
+ const p=bathymetryPixel(x,y,z,0,0),key=p.z+'/'+p.x+'/'+p.y;
+ if(depthCache.has(key))return depthCache.get(key);
+ const task=Promise.resolve().then(()=>new C.Resource({url:DEM+key+'.png'}).fetchImage({preferImageBitmap:false,flipY:false,skipColorSpaceConversion:true})).then(image=>image?readDem(image):null).catch(()=>null);
+ depthCache.set(key,task);
+ if(depthCache.size>96)depthCache.delete(depthCache.keys().next().value);
+ return task;
+}
 export class CrudoTerrainImagery {
  constructor(C){
+  this.C=C;this.mask=getWaterMask();this.mask.catch(()=>{});
   this.tilingScheme=new C.WebMercatorTilingScheme();
   this.rectangle=this.tilingScheme.rectangle;
   this.tileWidth=SIZE;this.tileHeight=SIZE;this.minimumLevel=0;this.maximumLevel=13;
   this.errorEvent=new C.Event();this.hasAlphaChannel=false;this.ready=true;this.readyPromise=Promise.resolve(true);
-  this.credit=new C.Credit('CRUDO · Elevaciones: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Mapzen / Tilezen y proveedores de datos</a> · AWS Open Data');
+  this.credit=new C.Credit('CRUDO · Elevaciones: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Mapzen / Tilezen y proveedores de datos</a> · AWS Open Data · Máscara de agua: <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a> (dominio público)');
  }
  getTileCredits(){return undefined;}
  pickFeatures(){return undefined;}
  requestImage(x,y,z,request){
-  const resource=new globalThis.Cesium.Resource({url:'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'+z+'/'+x+'/'+y+'.png',request});
+  const resource=new this.C.Resource({url:DEM+z+'/'+x+'/'+y+'.png',request});
   const result=resource.fetchImage({preferImageBitmap:false,flipY:false,skipColorSpaceConversion:true});
   // Respect Cesium's request scheduler; undefined means retry later.
   if(!result)return undefined;
-  return result.then(image=>paintTile(image,x,y,z));
+  return Promise.all([result,this.mask]).then(async([image,mask])=>{
+   const land=rasterLandMask(mask,x,y,z);
+   // Fetch the coarser bathymetry only on tiles that actually contain water.
+   const depth=z>10&&land.some(alpha=>alpha<255)?await bathymetry(this.C,x,y,z):null;
+   return paintTile(image,x,y,z,land,depth);
+  });
  }
 }

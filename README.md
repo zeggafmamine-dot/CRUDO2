@@ -1,4 +1,4 @@
-# CRUDO — v0.1.0 alpha.5
+# CRUDO — v0.1.0 alpha.6
 
 Nuevo repositorio independiente de [CRUDO original](https://github.com/zeggafmamine-dot/CRUDO/tree/develop/v0.3.0). La interfaz activa incluye menú principal, ocho escenarios y globo terrestre CesiumJS en 3D. La fecha inicial se muestra pausada; la simulación todavía no está conectada al mapa.
 
@@ -17,3 +17,6 @@ Nuevo repositorio independiente de [CRUDO original](https://github.com/zeggafmam
 
 ## Mapa mundial
 CesiumJS 1.147 en SCENE3D. La capa por defecto CRUDO pinta teselas a demanda de 256 px con datos de elevación Mapzen/Tilezen (Terrarium, AWS Open Data) y una paleta propia de tierra, roca, vegetación, arena, nieve y océanos. El sombreado se calcula de pendientes del DEM; las zonas climáticas y texturas son aproximaciones artísticas, no coberturas verificadas. No se dibujan fronteras. Natural Earth II cubre los polos y sirve de fondo si faltan teselas. NASA es opcional, nunca la capa inicial. Máximo z13 para controlar memoria y solicitudes; no hay geometría de relieve ni detalle real a escala de edificios. Los datos se descargan al navegar; no requiere token ion. Créditos: https://registry.opendata.aws/terrain-tiles/ y https://github.com/tilezen/joerd/blob/master/docs/attribution.md ; Natural Earth: https://www.naturalearthdata.com/about/terms-of-use/ .
+
+### Corrección de agua (alpha.6)
+Máscara independiente Natural Earth 1:10m de tierra y lagos, versión 5.1.2 (dominio público), rasterizada por tesela. El DEM solo aporta relieve y profundidad: en zoom >10 se conserva la batimetría del padre z10 (caché de 96); si falta, el agua sigue siendo azul. La máscara es generalizada y no representa todos los ríos ni pequeñas islas a escala de construcción. Si no carga, las teselas fallan de forma explícita y se mantiene la capa Natural Earth de respaldo; no se vuelve a inferir agua por altitud. Fuentes: https://www.naturalearthdata.com/downloads/10m-physical-vectors/ .
