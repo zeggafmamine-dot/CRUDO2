@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CRUDO — Menú de inicio</title>
+<style>
+:root{color-scheme:dark;--coal:#101215;--gold:#e4b75b;--cream:#f3e7d0}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--coal);color:var(--cream);font:13px system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.brand{display:flex;align-items:center;gap:12px}.brand-mark{display:grid;place-items:center;background:linear-gradient(145deg,#352b1e,#171819);color:var(--gold);flex:none}
+button{font:inherit;background:linear-gradient(#303437,#24272a);color:var(--cream);border:1px solid #5b5140;border-radius:4px;padding:8px 12px;cursor:pointer;font-weight:650}button:hover:not(:disabled){background:#423827;border-color:var(--gold);color:#ffe3a2}button:focus-visible{outline:2px solid #e8bd6b;outline-offset:2px}button:disabled{opacity:.42;cursor:default}
+.start-menu{min-height:100%;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 35%,#2b2b28 0%,#191c1e 40%,#101215 78%);padding:24px;color:var(--cream)}
+.menu-content{width:min(480px,100%);text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px;padding:40px 18px}
+.menu-brand .brand{display:flex;flex-direction:column;gap:24px;align-items:center}.menu-brand .brand-mark{width:96px;height:96px;border:1px solid #b38b42;border-radius:9px;box-shadow:0 0 0 6px #b38b4214;color:#eac16d}.menu-brand .brand-mark svg{width:67px;height:67px}.menu-brand h1{font-size:clamp(44px,9vw,76px);letter-spacing:.18em;font-weight:850;margin:0 -.18em 0 0;line-height:1;color:#eac16d}.menu-brand small{display:block;color:#b9b3a5;font-size:11px;letter-spacing:3.2px;margin-top:12px}
+.menu-rule{width:min(300px,85%);height:1px;background:linear-gradient(90deg,transparent,#b38b42,transparent);margin:7px 0}.menu-era{color:#dcb978;font-size:12px;letter-spacing:2px;margin:0;font-weight:650}.menu-tagline{color:#b9b3a5;font-size:14px;margin:0 0 13px}.menu-actions{display:flex;flex-direction:column;width:min(280px,100%);gap:10px}.menu-actions button{width:100%;padding:13px 15px;letter-spacing:.7px;font-size:14px}.menu-actions .menu-primary{background:linear-gradient(#e4bd70,#b68b3d);border-color:#e4c078;color:#211a0e}.menu-actions .menu-primary:hover{background:#f1d08b;color:#211a0e}.menu-version{color:#8e887a;font-size:10px;letter-spacing:2px;margin:18px 0 0}#menuNotice{color:#e4b75b;font-size:12px;line-height:1.55;min-height:1em;margin:0}button[hidden]{display:none}
+@media(max-width:500px){.menu-content{padding:20px 10px}.menu-brand .brand-mark{width:75px;height:75px}.menu-brand .brand-mark svg{width:52px;height:52px}.menu-brand small{letter-spacing:1.6px}}
+</style>
+</head>
+<body>
+<main id="startMenu" class="start-menu" aria-labelledby="menuTitle">
+<div class="menu-content" id="homeContent">
+<div class="menu-brand"><div class="brand"><div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M5 28h22M8 28 16 3l8 25M13 11h6M10 19h12M13 11l9 8M19 11l-9 8M10 19l14 9M22 19 8 28M16 3v25"/></svg></div><div><h1 id="menuTitle">CRUDO</h1><small>INDUSTRIA PETROLÍFERA</small></div></div></div>
+<div class="menu-rule"></div><p class="menu-era">ELIGE TU ÉPOCA. ESCRIBE TU HISTORIA.</p><p class="menu-tagline">Construye tu imperio petrolífero.</p>
+<div class="menu-actions"><button id="newGame" class="menu-primary">Nueva partida</button><button id="resumeGame" hidden disabled>Continuar partida</button><button id="saveGame" hidden disabled>Guardar partida local</button><button id="loadGame" hidden disabled>Cargar partida local</button><p id="menuNotice" role="status" aria-live="polite"></p></div>
+<p class="menu-version">CRUDO · v0.1.0 alpha</p>
+</div></main>
+<script>
+'use strict';
+document.getElementById('newGame').addEventListener('click',()=>{
+ document.getElementById('menuNotice').textContent='Esta versión incluye únicamente el menú de inicio. La selección de escenarios todavía no está disponible.';
+});
+</script>
+</body></html>
