@@ -1,6 +1,6 @@
-# CRUDO — v0.1.0 alpha.2
+# CRUDO — v0.1.0 alpha.3
 
-Nuevo repositorio independiente de [CRUDO original](https://github.com/zeggafmamine-dot/CRUDO/tree/develop/v0.3.0). La interfaz activa es exclusivamente el menú principal y la selección/introducción de los ocho escenarios. No se inicia una partida hasta conectar el nuevo mapa.
+Nuevo repositorio independiente de [CRUDO original](https://github.com/zeggafmamine-dot/CRUDO/tree/develop/v0.3.0). La interfaz activa incluye menú principal, ocho escenarios y mapa mundial CesiumJS en 2D. La fecha inicial se muestra pausada; la simulación todavía no está conectada al mapa.
 
 ## Desarrollo
 - Node >=22.12; `npm ci`, `npm run dev`, `npm test`, `npm run build`.
@@ -15,5 +15,5 @@ Nuevo repositorio independiente de [CRUDO original](https://github.com/zeggafmam
 - `tests`: pruebas de lógica conservadas y adaptadas; las pruebas de renderizado, terreno y navegador antiguas no se trasladan.
 - `docs/ORIGINAL_DATA_CREDITS.md`: atribuciones heredadas; revisar licencias antes de distribuir.
 
-## Siguiente etapa
-Nuevo mapa mundial 2D por teselas, inspirado en GOGET, con MapLibre GL JS como candidato. Las fronteras históricas deberán ser capas propias; los yacimientos/ciudades se asignarán por coordenadas. No reutilizar el renderizador Canvas ni el laboratorio 3D del original. No se han importado modelos gráficos, terreno, mapas locales, rutinas de descarga de elevaciones, ni Three.js.
+## Mapa mundial
+CesiumJS 1.147, CDN oficial, cargado bajo demanda. Proyección Web Mercator 2D, imágenes NASA GIBS Blue Marble (hasta nivel 8) o Natural Earth II de respaldo. No usa token Cesium ion, terreno 3D ni fronteras modernas. Coordenadas seleccionables, zoom y desplazamiento. Requiere conexión a internet; la resolución de imágenes no basta para construir a escala de metros. Futuras teselas propias y capas de construcción se conectarán al motor sin reintroducir los mapas antiguos.

@@ -1,0 +1,13 @@
+#worldScreen{position:fixed;inset:0;background:#101215;overflow:hidden;color:#f3e7d0}
+#cesiumHost{position:absolute;inset:0}
+#cesiumHost .cesium-viewer,#cesiumHost .cesium-widget,#cesiumHost canvas{width:100%;height:100%}
+.world-top,.world-tools,.world-status{position:absolute;z-index:2;background:#191c1eee;border:1px solid #8e703d;border-top:2px solid #c7a053;border-radius:5px;padding:10px 12px;box-shadow:0 4px 18px #0005}
+.world-top{top:12px;left:12px;right:12px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.world-top strong{letter-spacing:4px;font-size:22px;color:#eac16d}.world-top small,.world-date span{display:block;color:#b9b3a5;font-size:11px;margin-top:3px}
+.world-date{text-align:center}.world-date time{font:700 19px ui-monospace,monospace;color:#eac16d}
+.world-tools{top:90px;right:12px;display:flex;flex-direction:column;gap:7px;width:148px}
+.world-tools button{font-size:15px}.world-tools label{font-size:11px;color:#dcb978;margin-top:5px}
+.world-tools select{font:inherit;background:#24272a;border:1px solid #5b5140;color:#f3e7d0;padding:7px 3px;border-radius:4px;width:100%}
+.world-status{bottom:38px;left:12px;max-width:min(460px,calc(100% - 24px));display:flex;flex-direction:column;gap:5px}
+.world-status strong{color:#eac16d}.world-status span{color:#b9b3a5;font-size:12px}
+@media(max-width:600px){.world-top{top:6px;left:6px;right:6px;padding:8px}.world-top strong{font-size:16px}.world-top small{max-width:140px}.world-date time{font-size:13px}.world-date span{font-size:9px}.world-tools{top:96px;right:6px;width:123px}.world-status{left:6px;bottom:40px}}
