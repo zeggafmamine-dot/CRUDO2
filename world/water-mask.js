@@ -42,7 +42,7 @@ export function getWaterMask(){
  return pending;
 }
 export function rasterLandMask(mask,x,y,z){
- const canvas=document.createElement('canvas');canvas.width=canvas.height=SIZE;
+ const canvas=typeof document==='undefined'?new OffscreenCanvas(SIZE,SIZE):document.createElement('canvas');canvas.width=canvas.height=SIZE;
  const ctx=canvas.getContext('2d',{willReadFrequently:true});
  const n=2**z,scale=SIZE*n;
  const bounds={left:x/n,right:(x+1)/n,top:y/n,bottom:(y+1)/n};

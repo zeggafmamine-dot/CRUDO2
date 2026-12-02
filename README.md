@@ -1,4 +1,4 @@
-# CRUDO — v0.1.0 alpha.6
+# CRUDO — v0.1.0 alpha.7
 
 Nuevo repositorio independiente de [CRUDO original](https://github.com/zeggafmamine-dot/CRUDO/tree/develop/v0.3.0). La interfaz activa incluye menú principal, ocho escenarios y globo terrestre CesiumJS en 3D. La fecha inicial se muestra pausada; la simulación todavía no está conectada al mapa.
 
@@ -20,3 +20,6 @@ CesiumJS 1.147 en SCENE3D. La capa por defecto CRUDO pinta teselas a demanda de 
 
 ### Corrección de agua (alpha.6)
 Máscara independiente Natural Earth 1:10m de tierra y lagos, versión 5.1.2 (dominio público), rasterizada por tesela. El DEM solo aporta relieve y profundidad: en zoom >10 se conserva la batimetría del padre z10 (caché de 96); si falta, el agua sigue siendo azul. La máscara es generalizada y no representa todos los ríos ni pequeñas islas a escala de construcción. Si no carga, las teselas fallan de forma explícita y se mantiene la capa Natural Earth de respaldo; no se vuelve a inferir agua por altitud. Fuentes: https://www.naturalearthdata.com/downloads/10m-physical-vectors/ .
+
+### Rendimiento (alpha.7)
+Zoom nativo moderado (factor 2, movimiento máximo por fotograma 0.04, inercia 0.18); botones animados con requestAnimationFrame y acumulación limitada. Pintura de teselas, máscara de agua y batimetría en Web Worker con OffscreenCanvas; máximo cuatro trabajos por proveedor, uno en el modo de compatibilidad. Se priorizan teselas padre, se evita precargar hermanos y se amplía la caché del globo. No se modifica la resolución de pantalla durante el zoom. Se mantiene la máscara de agua, el nivel máximo 13 y la calidad de las teselas.

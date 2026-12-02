@@ -3,6 +3,7 @@ import {CrudoTerrainImagery} from './terrain-imagery.js';
 const BASE='https://cesium.com/downloads/cesiumjs/releases/1.147/Build/Cesium/';
 const el=id=>document.getElementById(id);
 let enginePromise=null, viewer=null, clickHandler=null, generation=0, layerRevision=0, marker=null;
+let zoomFrame=0, zoomCredit=0, zoomLast=0;
 const controls=['worldPlus','worldMinus','worldReset','worldImagery'];
 function setControls(enabled){for(const id of controls)el(id).disabled=!enabled;}
 function status(value){el('worldStatus').textContent=value;}
@@ -24,6 +25,7 @@ function loadEngine(){
 }
 // Fit the entire globe, including on narrow screens.
 function reset(C){
+ stopZoom();
  if(!viewer)return;
  const camera=viewer.camera, f=camera.frustum;
  const vertical=f.fovy||Math.PI/3, aspect=viewer.scene.canvas.clientWidth/Math.max(1,viewer.scene.canvas.clientHeight);
@@ -66,21 +68,29 @@ async function imagery(C,kind,id){
  status(kind==='crudo'?'CRUDO · terreno dibujado y relieve sombreado':kind==='photo'?'Globo terrestre · NASA Blue Marble':'Globo terrestre · Natural Earth II');
  current.scene.requestRender();
 }
+function stopZoom(){if(zoomFrame)cancelAnimationFrame(zoomFrame);zoomFrame=0;zoomCredit=0;zoomLast=0;}
 function zoom(inward){
  if(!viewer)return;
- const camera=viewer.camera, controller=viewer.scene.screenSpaceCameraController;
- const height=Math.max(0,camera.positionCartographic.height);
- // Use the surface below the centre of the view as the zoom reference.
- const C=globalThis.Cesium, canvas=viewer.scene.canvas;
- const center=camera.pickEllipsoid(new C.Cartesian2(canvas.clientWidth/2,canvas.clientHeight/2),viewer.scene.globe.ellipsoid);
- const distance=center?C.Cartesian3.distance(camera.positionWC,center):height;
- const room=inward?height-controller.minimumZoomDistance:controller.maximumZoomDistance-height;
- const amount=Math.min(Math.max(0,room),Math.max(2,distance*.25));
- if(amount>0){if(inward)camera.zoomIn(amount);else camera.zoomOut(amount);}
- viewer.scene.requestRender();
+ zoomCredit=Math.max(-.24,Math.min(.24,zoomCredit+(inward ? .10 : -.10)));
+ if(zoomFrame)return;
+ zoomLast=performance.now();
+ function step(now){
+  zoomFrame=0;if(!viewer){stopZoom();return;}
+  const dt=Math.min(32,Math.max(1,now-zoomLast));zoomLast=now;
+  const fraction=Math.sign(zoomCredit)*Math.min(Math.abs(zoomCredit),dt*.0007);
+  const camera=viewer.camera,ctrl=viewer.scene.screenSpaceCameraController;
+  const h=Math.max(0,camera.positionCartographic.height);
+  const room=fraction>0?h-ctrl.minimumZoomDistance:ctrl.maximumZoomDistance-h;
+  const amount=Math.max(0,Math.min(room,h*Math.abs(fraction)));
+  if(amount>0){if(fraction>0)camera.zoomIn(amount);else camera.zoomOut(amount);}
+  zoomCredit-=fraction;viewer.scene.requestRender();
+  if(Math.abs(zoomCredit)>.0001&&amount>0)zoomFrame=requestAnimationFrame(step);
+  else stopZoom();
+ }
+ zoomFrame=requestAnimationFrame(step);
 }
 export function closeWorld(){
- ++generation;++layerRevision;setControls(false);marker=null;
+ stopZoom();++generation;++layerRevision;setControls(false);marker=null;
  if(clickHandler){clickHandler.destroy();clickHandler=null;}
  if(viewer){viewer.destroy();viewer=null;}
  el('cesiumHost').replaceChildren();
@@ -98,12 +108,19 @@ export async function openWorld(){
   viewer.scene.screenSpaceCameraController.enableTilt=true;
   viewer.scene.screenSpaceCameraController.enableRotate=true;
   viewer.scene.screenSpaceCameraController.inertiaSpin=.75;
-  viewer.scene.screenSpaceCameraController.inertiaZoom=.65;
+  viewer.scene.screenSpaceCameraController.inertiaZoom=.18;
+  viewer.scene.screenSpaceCameraController.zoomFactor=2;
+  viewer.scene.screenSpaceCameraController.maximumMovementRatio=.04;
   viewer.scene.globe.enableLighting=false;
   if(viewer.scene.skyAtmosphere)viewer.scene.skyAtmosphere.show=true;
   if(viewer.scene.sun)viewer.scene.sun.show=false;
   if(viewer.scene.moon)viewer.scene.moon.show=false;
-  viewer.scene.globe.tileCacheSize=180;
+  viewer.scene.globe.tileCacheSize=320;
+  viewer.scene.globe.loadingDescendantLimit=8;
+  viewer.scene.globe.preloadAncestors=true;
+  viewer.scene.globe.preloadSiblings=false;
+  viewer.scene.globe.maximumScreenSpaceError=2;
+  viewer.scene.canvas.addEventListener('wheel',stopZoom,{passive:true});
   viewer.useBrowserRecommendedResolution=true;
   viewer.scene.backgroundColor=C.Color.fromCssColorString('#101215');
   viewer.scene.renderError.addEventListener((_scene,error)=>{if(id===generation){status('Error de renderizado: '+error.message);el('worldRetry').hidden=false;}});
