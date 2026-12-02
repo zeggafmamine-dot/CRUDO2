@@ -1,3 +1,4 @@
+import {CrudoTerrainImagery} from './terrain-imagery.js';
 // Cesium is loaded only when entering the world. No ion token or paid terrain.
 const BASE='https://cesium.com/downloads/cesiumjs/releases/1.147/Build/Cesium/';
 const el=id=>document.getElementById(id);
@@ -38,14 +39,16 @@ async function imagery(C,kind,id){
  if(!current)return;
  status('Cargando mapa base…');
  let provider;
- if(kind==='photo'){
+ if(kind==='crudo'){
+  provider=new CrudoTerrainImagery(C);
+ }else if(kind==='photo'){
   provider=new C.UrlTemplateImageryProvider({url:'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_NextGeneration/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg',tilingScheme:new C.WebMercatorTilingScheme(),maximumLevel:8,credit:'NASA Earth Observatory · Blue Marble Next Generation / NASA GIBS'});
  }else{
   provider=await C.TileMapServiceImageryProvider.fromUrl(C.buildModuleUrl('Assets/Textures/NaturalEarthII'),{credit:'Natural Earth II · CesiumJS'});
  }
  if(id!==generation||revision!==layerRevision||current!==viewer)return;
  let polarBase=null;
- if(kind==='photo'){
+ if(kind==='photo'||kind==='crudo'){
   try{polarBase=await C.TileMapServiceImageryProvider.fromUrl(C.buildModuleUrl('Assets/Textures/NaturalEarthII'),{credit:'Natural Earth II · CesiumJS'});}catch(_error){/* NASA imagery can still be displayed. */}
  }
  if(id!==generation||revision!==layerRevision||current!==viewer)return;
@@ -58,9 +61,9 @@ async function imagery(C,kind,id){
   if(++errors===3&&kind==='photo'){
    el('worldImagery').value='natural';
    imagery(C,'natural',id).catch(e=>{status('No se pudo cargar el mapa: '+e.message);el('worldRetry').hidden=false;});
-  }else if(errors===3){status('Error en las teselas. Revisa la conexión.');el('worldRetry').hidden=false;}
+  }else if(errors===3){status(kind==='crudo'?'Algunas teselas no están disponibles · mapa de respaldo visible':'Error en las teselas. Revisa la conexión.');el('worldRetry').hidden=false;}
  });
- status(kind==='photo'?'Globo terrestre · NASA Blue Marble':'Globo terrestre · Natural Earth II');
+ status(kind==='crudo'?'CRUDO · terreno dibujado y relieve sombreado':kind==='photo'?'Globo terrestre · NASA Blue Marble':'Globo terrestre · Natural Earth II');
  current.scene.requestRender();
 }
 function zoom(inward){
@@ -116,8 +119,8 @@ export async function openWorld(){
    marker=viewer.entities.add({position:C.Cartesian3.fromDegrees(lon,lat),point:{pixelSize:9,color:C.Color.fromCssColorString('#eac16d'),outlineColor:C.Color.BLACK,outlineWidth:2}});
    viewer.scene.requestRender();
   },C.ScreenSpaceEventType.LEFT_CLICK);
-  el('worldImagery').value='photo';
-  await imagery(C,'photo',id);
+  el('worldImagery').value='crudo';
+  await imagery(C,'crudo',id);
   if(id===generation)setControls(true);
  }catch(error){if(id===generation){status('No se ha podido abrir el mapa: '+error.message);el('worldRetry').hidden=false;}}
 }

@@ -1,4 +1,4 @@
-# CRUDO — v0.1.0 alpha.4
+# CRUDO — v0.1.0 alpha.5
 
 Nuevo repositorio independiente de [CRUDO original](https://github.com/zeggafmamine-dot/CRUDO/tree/develop/v0.3.0). La interfaz activa incluye menú principal, ocho escenarios y globo terrestre CesiumJS en 3D. La fecha inicial se muestra pausada; la simulación todavía no está conectada al mapa.
 
@@ -16,4 +16,4 @@ Nuevo repositorio independiente de [CRUDO original](https://github.com/zeggafmam
 - `docs/ORIGINAL_DATA_CREDITS.md`: atribuciones heredadas; revisar licencias antes de distribuir.
 
 ## Mapa mundial
-CesiumJS 1.147, CDN oficial, cargado bajo demanda. Globo elipsoidal WGS84 en SCENE3D, imágenes NASA GIBS Blue Marble (hasta nivel 8) sobre Natural Earth II cuando está disponible para cubrir los polos. No usa token Cesium ion, relieve 3D ni fronteras modernas. Coordenadas seleccionables, zoom, rotación y cambio de inclinación; botón Mundo para encuadrar todo el planeta. Requiere conexión a internet; la resolución de imágenes no basta para construir a escala de metros. Futuras teselas propias y capas de construcción se conectarán al motor sin reintroducir los mapas locales antiguos.
+CesiumJS 1.147 en SCENE3D. La capa por defecto CRUDO pinta teselas a demanda de 256 px con datos de elevación Mapzen/Tilezen (Terrarium, AWS Open Data) y una paleta propia de tierra, roca, vegetación, arena, nieve y océanos. El sombreado se calcula de pendientes del DEM; las zonas climáticas y texturas son aproximaciones artísticas, no coberturas verificadas. No se dibujan fronteras. Natural Earth II cubre los polos y sirve de fondo si faltan teselas. NASA es opcional, nunca la capa inicial. Máximo z13 para controlar memoria y solicitudes; no hay geometría de relieve ni detalle real a escala de edificios. Los datos se descargan al navegar; no requiere token ion. Créditos: https://registry.opendata.aws/terrain-tiles/ y https://github.com/tilezen/joerd/blob/master/docs/attribution.md ; Natural Earth: https://www.naturalearthdata.com/about/terms-of-use/ .
