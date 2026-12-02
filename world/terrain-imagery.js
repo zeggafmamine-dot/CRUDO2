@@ -1,3 +1,4 @@
+import {tileKey,memoryTile,diskTile,rememberTile,decodeTile,encodeTile} from './tile-cache.js';
 import {getWaterMask,rasterLandMask} from './water-mask.js';
 import {paintTile,readDem,bathymetryPixel,DEM} from './terrain-painter.js';
 export {elevation,terrainColor,bathymetryPixel,paintTile} from './terrain-painter.js';
@@ -31,7 +32,7 @@ function getWorker(){
     const job=waiting.get(data.id);
     if(!job){data.image?.close();return;}
     waiting.delete(data.id);clearTimeout(job.timer);
-    if(data.error)job.reject(new Error(data.error));else job.resolve(data.image);
+    if(data.error)job.reject(new Error(data.error));else job.resolve({image:data.image,blob:data.blob});
    };
    worker.onerror=()=>stopWorker(new Error('No se pudo iniciar el trabajador de teselas'));
    worker.onmessageerror=()=>stopWorker(new Error('Error de comunicación del trabajador de teselas'));
@@ -40,6 +41,7 @@ function getWorker(){
  return worker;
 }
 const cancelled=(request,C)=>request&&request.state===C.RequestState.CANCELLED;
+const inFlight=new Set();
 async function renderInWorker(active,image,x,y,z,request,C){
  const bitmap=typeof ImageBitmap!=='undefined'&&image instanceof ImageBitmap?image:await createImageBitmap(image,{colorSpaceConversion:'none'});
  if(cancelled(request,C)||active!==worker){bitmap.close();throw new Error('Tesela cancelada o trabajador no disponible');}
@@ -62,24 +64,42 @@ export class CrudoTerrainImagery {
  getTileCredits(){return undefined;}
  pickFeatures(){return undefined;}
  requestImage(x,y,z,request){
-  const active=getWorker();
-  if(this.pending>=(active?MAX_TILE_JOBS:1)||waiting.size>=MAX_TILE_JOBS)return undefined;
-  const resource=new this.C.Resource({url:DEM+z+'/'+x+'/'+y+'.png',request});
-  const result=resource.fetchImage({preferImageBitmap:!!active,flipY:false,skipColorSpaceConversion:true});
-  // Respect Cesium's request scheduler; undefined means retry later.
-  if(!result)return undefined;
-  this.pending++;
-  return result.then(async image=>{
-   if(cancelled(request,this.C)){image.close?.();throw new Error('Tesela cancelada');}
-   if(active)return renderInWorker(active,image,x,y,z,request,this.C);
-   if(!this.mask)this.mask=getWaterMask().catch(e=>{this.mask=null;throw e;});
-   const mask=await this.mask;
-   await new Promise(resolve=>setTimeout(resolve,0));
-   if(cancelled(request,this.C))throw new Error('Tesela cancelada');
-   const land=rasterLandMask(mask,x,y,z);
-   const depth=z>10&&land.some(alpha=>alpha<255)?await bathymetry(this.C,x,y,z):null;
-   await new Promise(resolve=>setTimeout(resolve,0));
-   return paintTile(image,x,y,z,land,depth);
-  }).finally(()=>{this.pending--;});
+  const key=tileKey(x,y,z),active=getWorker();
+  if(inFlight.has(key)||inFlight.size>=(active?MAX_TILE_JOBS:1))return undefined;
+  inFlight.add(key);this.pending++;
+  const check=()=>{if(cancelled(request,this.C))throw new Error('Tesela cancelada');};
+  return (async()=>{
+   check();
+   const cached=memoryTile(key)||await diskTile(key);
+   check();
+   if(cached){
+    try{return await decodeTile(cached);}catch{ /* regenerate corrupt cache */ }
+   }
+   // The cache lookup is asynchronous. Use a bounded native request here:
+   // inFlight is the shared throttle, so no additional Cesium queue is needed.
+   const response=await fetch(DEM+z+'/'+x+'/'+y+'.png',{signal:AbortSignal.timeout(25000)});
+   if(!response.ok)throw new Error('Elevación HTTP '+response.status);
+   const demBlob=await response.blob();check();
+   const image=typeof createImageBitmap==='function'?await createImageBitmap(demBlob,{colorSpaceConversion:'none'}):await decodeTile(demBlob);
+   if(cancelled(request,this.C)){image.close?.();check();}
+   if(active){
+    const rendered=await renderInWorker(active,image,x,y,z,request,this.C);
+    rememberTile(key,rendered.blob);
+    if(cancelled(request,this.C)){rendered.image?.close();check();}
+    return rendered.image||await decodeTile(rendered.blob);
+   }
+   try{
+    if(!this.mask)this.mask=getWaterMask().catch(e=>{this.mask=null;throw e;});
+    const mask=await this.mask;
+    await new Promise(resolve=>setTimeout(resolve,0));check();
+    const land=rasterLandMask(mask,x,y,z);
+    const needsDepth=z>10&&land.some(alpha=>alpha<255);
+    const depth=needsDepth?await bathymetry(this.C,x,y,z):null;
+    await new Promise(resolve=>setTimeout(resolve,0));check();
+    const tile=paintTile(image,x,y,z,land,depth);
+    if(!needsDepth||depth)rememberTile(key,await encodeTile(tile));
+    return tile;
+   }finally{image.close?.();}
+  })().finally(()=>{this.pending--;inFlight.delete(key);});
  }
 }

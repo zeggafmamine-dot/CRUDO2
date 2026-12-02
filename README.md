@@ -1,4 +1,4 @@
-# CRUDO — v0.1.0 alpha.7
+# CRUDO — v0.1.0 alpha.8
 
 Nuevo repositorio independiente de [CRUDO original](https://github.com/zeggafmamine-dot/CRUDO/tree/develop/v0.3.0). La interfaz activa incluye menú principal, ocho escenarios y globo terrestre CesiumJS en 3D. La fecha inicial se muestra pausada; la simulación todavía no está conectada al mapa.
 
@@ -23,3 +23,6 @@ Máscara independiente Natural Earth 1:10m de tierra y lagos, versión 5.1.2 (do
 
 ### Rendimiento (alpha.7)
 Zoom nativo moderado (factor 2, movimiento máximo por fotograma 0.04, inercia 0.18); botones animados con requestAnimationFrame y acumulación limitada. Pintura de teselas, máscara de agua y batimetría en Web Worker con OffscreenCanvas; máximo cuatro trabajos por proveedor, uno en el modo de compatibilidad. Se priorizan teselas padre, se evita precargar hermanos y se amplía la caché del globo. No se modifica la resolución de pantalla durante el zoom. Se mantiene la máscara de agua, el nivel máximo 13 y la calidad de las teselas.
+
+### Caché de texturas (alpha.8)
+Antes de descargar o dibujar una tesela, se busca el PNG final en una caché RAM LRU de 500 entradas y en IndexedDB, con límite de 2 GiB de archivos comprimidos (sujeto a cuota del navegador). La codificación PNG sin pérdida se realiza en el trabajador cuando es compatible; las teselas recuperadas solo se decodifican. Las escrituras persistentes son asíncronas. La clave incluye versión del renderizado, zoom y coordenadas; los trabajos duplicados se aplazan. La caché permanece entre partidas y reinicios salvo borrado o expulsión por el navegador. Si falla el almacenamiento, el juego sigue funcionando. No se guardan las teselas que usan una profundidad provisional por fallo de red. No cambia la resolución ni la velocidad de zoom.
