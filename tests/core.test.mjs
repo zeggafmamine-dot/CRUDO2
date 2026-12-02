@@ -1,0 +1,18 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DailyClock } from "../src/simulation/clock.ts";
+import { initialSnapshot, parseSnapshot } from "../src/simulation/state.ts";
+test("daily steps at normal and accelerated speed",()=>{const c=new DailyClock();let days=0;c.setSpeed(30,0);for(let t=10;t<=1000;t+=10)c.step(t,()=>true,()=>days++);assert.equal(days,30);c.setSpeed(90,1000);for(let t=1010;t<=2000;t+=10)c.step(t,()=>true,()=>days++);assert.equal(days,120);c.setSpeed(0,2000);c.step(2100,()=>true,()=>days++);assert.equal(days,120);});
+test("blocked historical transition does not accumulate time",()=>{const c=new DailyClock();let days=0;c.setSpeed(90,0);c.step(100,()=>days<3,()=>days++);assert.equal(days,3);c.step(200,()=>false,()=>days++);c.step(210,()=>true,()=>days++);assert.equal(days,3);});
+test("save schema round trip and incompatible version",()=>{const s=initialSnapshot("1866","1866-01-01");assert.deepEqual(parseSnapshot(JSON.stringify(s)),s);assert.throws(()=>parseSnapshot(JSON.stringify({...s,schemaVersion:9})));});
+import {period,shift,iso} from "../src/history/source.ts";
+import {scenarios} from "../src/scenarios/catalog.ts";
+import {local,phase} from "../src/industry/catalog.ts";
+import {fields,national} from "../src/industry/coverage.ts";
+test("eight scenario snapshots, leap date and limits",()=>{assert.equal(scenarios.length,8);for(const s of scenarios)assert.equal(period(s.date).slice(0,4),s.date.slice(0,4));assert.equal(shift("1868-02-28",1),"1868-02-29");assert.equal(iso("1800-01-01"),"1866-01-01");});
+test("historical catalogs retained",()=>{assert.equal(local.length,31);assert.equal(fields.length,619);assert.equal(national.length,102);assert.equal(phase(local.find(x=>x.name==="Ghawar"),1866),null);assert.equal(phase(local.find(x=>x.name==="Ghawar"),1949),"discovered");});
+import {groupRings,contains,compile,fill,TerritoryIndex,projection} from "../src/geography/territory-index.ts";
+import {OilIndex} from "../src/industry/ownership.ts";
+test("polygon holes and disjoint rings",()=>{const outer=[[0,0],[0,20],[20,20],[20,0]],hole=[[4,4],[4,9],[9,9],[9,4]],island=[[30,30],[30,35],[35,35],[35,30]];const polys=groupRings([hole,island,outer]);assert.equal(polys.length,2);assert.equal(contains(polys[0],[2,2]),true);assert.equal(contains(polys[0],[6,6]),false);});
+test("historical ownership and oil chronology",()=>{const f={type:"Feature",properties:{name:"United States"},geometry:{type:"Polygon",coordinates:[[[-125,25],[-125,50],[-65,50],[-65,25],[-125,25]]]}};const rec=compile(f,fill(f));assert.ok(rec);const index=new TerritoryIndex([rec]);assert.equal(index.at(projection([-79.66,41.61])).name,"United States");const fields=new OilIndex(index,local);const data=fields.forYear(1866);assert.ok(data.byTerritory.get(rec.key).some(x=>x.field.name.includes("Titusville")));assert.ok(!data.byTerritory.get(rec.key).some(x=>x.field.name==="Spindletop"));});
+test("invalid dates, invalid locations and malformed nested saved state",()=>{const s=initialSnapshot("1866","1866-01-01");assert.throws(()=>parseSnapshot(JSON.stringify({...s,date:"1866-02-31"})));assert.throws(()=>parseSnapshot(JSON.stringify({...s,selectedLocation:[999,0]})));assert.throws(()=>parseSnapshot(JSON.stringify({...s,industry:{...s.industry,companies:[{}]}})));});
