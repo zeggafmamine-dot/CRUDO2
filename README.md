@@ -1,6 +1,6 @@
-# CRUDO — v0.1.0 alpha.3
+# CRUDO — v0.1.0 alpha.4
 
-Nuevo repositorio independiente de [CRUDO original](https://github.com/zeggafmamine-dot/CRUDO/tree/develop/v0.3.0). La interfaz activa incluye menú principal, ocho escenarios y mapa mundial CesiumJS en 2D. La fecha inicial se muestra pausada; la simulación todavía no está conectada al mapa.
+Nuevo repositorio independiente de [CRUDO original](https://github.com/zeggafmamine-dot/CRUDO/tree/develop/v0.3.0). La interfaz activa incluye menú principal, ocho escenarios y globo terrestre CesiumJS en 3D. La fecha inicial se muestra pausada; la simulación todavía no está conectada al mapa.
 
 ## Desarrollo
 - Node >=22.12; `npm ci`, `npm run dev`, `npm test`, `npm run build`.
@@ -16,4 +16,4 @@ Nuevo repositorio independiente de [CRUDO original](https://github.com/zeggafmam
 - `docs/ORIGINAL_DATA_CREDITS.md`: atribuciones heredadas; revisar licencias antes de distribuir.
 
 ## Mapa mundial
-CesiumJS 1.147, CDN oficial, cargado bajo demanda. Proyección Web Mercator 2D, imágenes NASA GIBS Blue Marble (hasta nivel 8) o Natural Earth II de respaldo. No usa token Cesium ion, terreno 3D ni fronteras modernas. Coordenadas seleccionables, zoom y desplazamiento. Requiere conexión a internet; la resolución de imágenes no basta para construir a escala de metros. Futuras teselas propias y capas de construcción se conectarán al motor sin reintroducir los mapas antiguos.
+CesiumJS 1.147, CDN oficial, cargado bajo demanda. Globo elipsoidal WGS84 en SCENE3D, imágenes NASA GIBS Blue Marble (hasta nivel 8) sobre Natural Earth II cuando está disponible para cubrir los polos. No usa token Cesium ion, relieve 3D ni fronteras modernas. Coordenadas seleccionables, zoom, rotación y cambio de inclinación; botón Mundo para encuadrar todo el planeta. Requiere conexión a internet; la resolución de imágenes no basta para construir a escala de metros. Futuras teselas propias y capas de construcción se conectarán al motor sin reintroducir los mapas locales antiguos.

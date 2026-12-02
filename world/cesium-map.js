@@ -21,7 +21,18 @@ function loadEngine(){
  }).catch(error=>{enginePromise=null;throw error;});
  return enginePromise;
 }
-function reset(C){viewer?.camera.setView({destination:C.Rectangle.fromDegrees(-179,-70,179,82)});viewer?.scene.requestRender();}
+// Fit the entire globe, including on narrow screens.
+function reset(C){
+ if(!viewer)return;
+ const camera=viewer.camera, f=camera.frustum;
+ const vertical=f.fovy||Math.PI/3, aspect=viewer.scene.canvas.clientWidth/Math.max(1,viewer.scene.canvas.clientHeight);
+ const horizontal=2*Math.atan(Math.tan(vertical/2)*aspect);
+ const half=Math.min(vertical,horizontal)/2;
+ const radius=viewer.scene.globe.ellipsoid.maximumRadius;
+ const altitude=Math.max(15000000,radius/Math.sin(Math.max(.10,half)*.88)-radius);
+ camera.setView({destination:C.Cartesian3.fromDegrees(10,20,altitude),orientation:{heading:0,pitch:-Math.PI/2,roll:0}});
+ viewer.scene.requestRender();
+}
 async function imagery(C,kind,id){
  const revision=++layerRevision, current=viewer;
  if(!current)return;
@@ -33,7 +44,13 @@ async function imagery(C,kind,id){
   provider=await C.TileMapServiceImageryProvider.fromUrl(C.buildModuleUrl('Assets/Textures/NaturalEarthII'),{credit:'Natural Earth II · CesiumJS'});
  }
  if(id!==generation||revision!==layerRevision||current!==viewer)return;
+ let polarBase=null;
+ if(kind==='photo'){
+  try{polarBase=await C.TileMapServiceImageryProvider.fromUrl(C.buildModuleUrl('Assets/Textures/NaturalEarthII'),{credit:'Natural Earth II · CesiumJS'});}catch(_error){/* NASA imagery can still be displayed. */}
+ }
+ if(id!==generation||revision!==layerRevision||current!==viewer)return;
  current.imageryLayers.removeAll();
+ if(polarBase)current.imageryLayers.addImageryProvider(polarBase);
  current.imageryLayers.addImageryProvider(provider);
  let errors=0;
  provider.errorEvent.addEventListener(()=>{
@@ -43,15 +60,20 @@ async function imagery(C,kind,id){
    imagery(C,'natural',id).catch(e=>{status('No se pudo cargar el mapa: '+e.message);el('worldRetry').hidden=false;});
   }else if(errors===3){status('Error en las teselas. Revisa la conexión.');el('worldRetry').hidden=false;}
  });
- status(kind==='photo'?'Mapa mundial · NASA Blue Marble':'Mapa mundial · Natural Earth II');
+ status(kind==='photo'?'Globo terrestre · NASA Blue Marble':'Globo terrestre · Natural Earth II');
  current.scene.requestRender();
 }
 function zoom(inward){
  if(!viewer)return;
- const camera=viewer.camera,frustum=camera.frustum;
- const width=Number.isFinite(frustum.right-frustum.left)?frustum.right-frustum.left:camera.positionCartographic.height;
- const amount=Math.max(2,width*.25);
- if(inward)camera.zoomIn(amount);else camera.zoomOut(amount);
+ const camera=viewer.camera, controller=viewer.scene.screenSpaceCameraController;
+ const height=Math.max(0,camera.positionCartographic.height);
+ // Use the surface below the centre of the view as the zoom reference.
+ const C=globalThis.Cesium, canvas=viewer.scene.canvas;
+ const center=camera.pickEllipsoid(new C.Cartesian2(canvas.clientWidth/2,canvas.clientHeight/2),viewer.scene.globe.ellipsoid);
+ const distance=center?C.Cartesian3.distance(camera.positionWC,center):height;
+ const room=inward?height-controller.minimumZoomDistance:controller.maximumZoomDistance-height;
+ const amount=Math.min(Math.max(0,room),Math.max(2,distance*.25));
+ if(amount>0){if(inward)camera.zoomIn(amount);else camera.zoomOut(amount);}
  viewer.scene.requestRender();
 }
 export function closeWorld(){
@@ -59,18 +81,25 @@ export function closeWorld(){
  if(clickHandler){clickHandler.destroy();clickHandler=null;}
  if(viewer){viewer.destroy();viewer=null;}
  el('cesiumHost').replaceChildren();
- el('worldRetry').hidden=true;el('worldPosition').textContent='Pulsa sobre el terreno para seleccionar coordenadas.';
+ el('worldRetry').hidden=true;el('worldPosition').textContent='Arrastra para girar el globo · rueda para zoom · clic para seleccionar coordenadas.';
 }
 export async function openWorld(){
  closeWorld();const id=generation;
  status('Cargando CesiumJS…');el('worldRetry').hidden=true;
  try{
   const C=await loadEngine();if(id!==generation)return;
-  viewer=new C.Viewer('cesiumHost',{sceneMode:C.SceneMode.SCENE2D,mapProjection:new C.WebMercatorProjection(),mapMode2D:C.MapMode2D.INFINITE_SCROLL,baseLayer:false,baseLayerPicker:false,geocoder:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,animation:false,timeline:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,shouldAnimate:false,requestRenderMode:true,maximumRenderTimeChange:Infinity,terrainProvider:new C.EllipsoidTerrainProvider()});
+  viewer=new C.Viewer('cesiumHost',{sceneMode:C.SceneMode.SCENE3D,scene3DOnly:true,baseLayer:false,baseLayerPicker:false,geocoder:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,animation:false,timeline:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,shouldAnimate:false,requestRenderMode:true,maximumRenderTimeChange:Infinity,terrainProvider:new C.EllipsoidTerrainProvider()});
   viewer.scene.globe.baseColor=C.Color.fromCssColorString('#34454e');
   viewer.scene.screenSpaceCameraController.minimumZoomDistance=20;
-  viewer.scene.screenSpaceCameraController.maximumZoomDistance=60000000;
+  viewer.scene.screenSpaceCameraController.maximumZoomDistance=80000000;
+  viewer.scene.screenSpaceCameraController.enableTilt=true;
+  viewer.scene.screenSpaceCameraController.enableRotate=true;
+  viewer.scene.screenSpaceCameraController.inertiaSpin=.75;
+  viewer.scene.screenSpaceCameraController.inertiaZoom=.65;
   viewer.scene.globe.enableLighting=false;
+  if(viewer.scene.skyAtmosphere)viewer.scene.skyAtmosphere.show=true;
+  if(viewer.scene.sun)viewer.scene.sun.show=false;
+  if(viewer.scene.moon)viewer.scene.moon.show=false;
   viewer.scene.globe.tileCacheSize=180;
   viewer.useBrowserRecommendedResolution=true;
   viewer.scene.backgroundColor=C.Color.fromCssColorString('#101215');
@@ -78,7 +107,8 @@ export async function openWorld(){
   reset(C);
   clickHandler=new C.ScreenSpaceEventHandler(viewer.scene.canvas);
   clickHandler.setInputAction(({position})=>{
-   const cartesian=viewer.camera.pickEllipsoid(position,viewer.scene.globe.ellipsoid);
+   const ray=viewer.camera.getPickRay(position);
+   const cartesian=ray?viewer.scene.globe.pick(ray,viewer.scene):undefined;
    if(!cartesian)return;
    const point=C.Cartographic.fromCartesian(cartesian),lon=C.Math.toDegrees(point.longitude),lat=C.Math.toDegrees(point.latitude);
    el('worldPosition').textContent='Latitud '+lat.toFixed(5)+'° · Longitud '+lon.toFixed(5)+'°';
