@@ -1,3 +1,4 @@
+import {recoverTile,cropAncestor} from './tile-recovery.js';
 import {tileKey,memoryTile,diskTile,rememberTile,decodeTile,encodeTile} from './tile-cache.js';
 import {getWaterMask,rasterLandMask} from './water-mask.js';
 import {paintTile,readDem,bathymetryPixel,DEM} from './terrain-painter.js';
@@ -54,7 +55,7 @@ async function renderInWorker(active,image,x,y,z,request,C){
 }
 export class CrudoTerrainImagery {
  constructor(C){
-  this.C=C;this.pending=0;this.mask=null;
+  this.C=C;this.pending=0;this.mask=null;this.recovered=0;this.onTileReady=null;
   this.tilingScheme=new C.WebMercatorTilingScheme();
   this.rectangle=this.tilingScheme.rectangle;
   this.tileWidth=SIZE;this.tileHeight=SIZE;this.minimumLevel=0;this.maximumLevel=13;
@@ -63,6 +64,42 @@ export class CrudoTerrainImagery {
  }
  getTileCredits(){return undefined;}
  pickFeatures(){return undefined;}
+ async loadDem(x,y,z){
+  const url=DEM+z+'/'+x+'/'+y+'.png';
+  // Native fetch first, then Cesium's image loader (also supports older browsers).
+  let error;
+  try{
+   const response=await fetch(url,{signal:AbortSignal.timeout(12000)});
+   if(!response.ok){const e=new Error('Elevación HTTP '+response.status);e.status=response.status;throw e;}
+   const blob=await response.blob();
+   return typeof createImageBitmap==='function'?await createImageBitmap(blob,{colorSpaceConversion:'none'}):await decodeTile(blob);
+  }catch(e){error=e;if(e.status===404||e.status===403)throw e;}
+  try{
+   const image=await new this.C.Resource({url}).fetchImage({preferImageBitmap:false,flipY:false,skipColorSpaceConversion:true});
+   if(image)return image;
+  }catch(e){error=e;}
+  throw error||Error('No se pudo descargar la elevación');
+ }
+ async paint(image,x,y,z,request,check){
+  try{
+   const active=getWorker();
+   if(active){
+    // Transfer a copy so a worker error can be recovered using the original.
+    const copy=await createImageBitmap(image,{colorSpaceConversion:'none'});
+    try{return await renderInWorker(active,copy,x,y,z,request,this.C);}
+    catch(e){check();console.warn('CRUDO: trabajador de teselas, usando modo compatible',e);stopWorker(e);}
+   }
+   if(!this.mask)this.mask=getWaterMask().catch(e=>{this.mask=null;throw e;});
+   const mask=await this.mask;check();
+   await new Promise(resolve=>setTimeout(resolve,0));
+   const land=rasterLandMask(mask,x,y,z);
+   const needsDepth=z>10&&land.some(alpha=>alpha<255);
+   const depth=needsDepth?await bathymetry(this.C,x,y,z):null;check();
+   await new Promise(resolve=>setTimeout(resolve,0));
+   const tile=paintTile(image,x,y,z,land,depth);
+   return {image:tile,blob:!needsDepth||depth?await encodeTile(tile):null};
+  }finally{image.close?.();}
+ }
  requestImage(x,y,z,request){
   const key=tileKey(x,y,z),active=getWorker();
   if(inFlight.has(key)||inFlight.size>=(active?MAX_TILE_JOBS:1))return undefined;
@@ -73,33 +110,41 @@ export class CrudoTerrainImagery {
    const cached=memoryTile(key)||await diskTile(key);
    check();
    if(cached){
-    try{return await decodeTile(cached);}catch{ /* regenerate corrupt cache */ }
+    try{const image=await decodeTile(cached);this.onTileReady?.(false,x,y,z);return image;}catch{/* regenerate corrupt cache */}
    }
-   // The cache lookup is asynchronous. Use a bounded native request here:
-   // inFlight is the shared throttle, so no additional Cesium queue is needed.
-   const response=await fetch(DEM+z+'/'+x+'/'+y+'.png',{signal:AbortSignal.timeout(25000)});
-   if(!response.ok)throw new Error('Elevación HTTP '+response.status);
-   const demBlob=await response.blob();check();
-   const image=typeof createImageBitmap==='function'?await createImageBitmap(demBlob,{colorSpaceConversion:'none'}):await decodeTile(demBlob);
-   if(cancelled(request,this.C)){image.close?.();check();}
-   if(active){
-    const rendered=await renderInWorker(active,image,x,y,z,request,this.C);
-    rememberTile(key,rendered.blob);
-    if(cancelled(request,this.C)){rendered.image?.close();check();}
-    return rendered.image||await decodeTile(rendered.blob);
-   }
-   try{
-    if(!this.mask)this.mask=getWaterMask().catch(e=>{this.mask=null;throw e;});
-    const mask=await this.mask;
-    await new Promise(resolve=>setTimeout(resolve,0));check();
-    const land=rasterLandMask(mask,x,y,z);
-    const needsDepth=z>10&&land.some(alpha=>alpha<255);
-    const depth=needsDepth?await bathymetry(this.C,x,y,z):null;
-    await new Promise(resolve=>setTimeout(resolve,0));check();
-    const tile=paintTile(image,x,y,z,land,depth);
-    if(!needsDepth||depth)rememberTile(key,await encodeTile(tile));
-    return tile;
-   }finally{image.close?.();}
-  })().finally(()=>{this.pending--;inFlight.delete(key);});
+   const result=await recoverTile(x,y,z,{
+    check,
+    exact:async(tx,ty,tz)=>{
+     const dem=await this.loadDem(tx,ty,tz);
+     if(cancelled(request,this.C)){dem.close?.();check();}
+     const rendered=await this.paint(dem,tx,ty,tz,request,check);
+     rememberTile(key,rendered.blob);
+     if(cancelled(request,this.C)){rendered.image?.close?.();check();}
+     return rendered.image||await decodeTile(rendered.blob);
+    },
+    ancestor:async(p)=>{
+     const parentKey=tileKey(p.x,p.y,p.z);
+     const blob=memoryTile(parentKey)||await diskTile(parentKey);
+     if(blob){
+      let image;
+      try{image=await decodeTile(blob);return cropAncestor(image,p);}
+      catch{/* regenerate from coarse elevation */}finally{image?.close?.();}
+     }
+     // Repaint with the actual target coastline mask. Do not interpolate encoded
+     // elevation RGB values because that corrupts the Terrarium encoding.
+     const dem=await this.loadDem(p.x,p.y,p.z);
+     let expanded;
+     try{expanded=cropAncestor(dem,p,true);}finally{dem.close?.();}
+     const rendered=await this.paint(expanded,x,y,z,request,check);
+     return rendered.image||await decodeTile(rendered.blob);
+    }
+   });
+   if(!result.exact)this.recovered++;
+   this.onTileReady?.(!result.exact,x,y,z);
+   return result.image;
+  })().catch(error=>{
+   if(!cancelled(request,this.C))console.warn('CRUDO: tesela '+z+'/'+x+'/'+y,error);
+   throw error;
+  }).finally(()=>{this.pending--;inFlight.delete(key);});
  }
 }

@@ -1,4 +1,4 @@
-# CRUDO — v0.1.0 alpha.8
+# CRUDO — v0.1.0 alpha.9
 
 Nuevo repositorio independiente de [CRUDO original](https://github.com/zeggafmamine-dot/CRUDO/tree/develop/v0.3.0). La interfaz activa incluye menú principal, ocho escenarios y globo terrestre CesiumJS en 3D. La fecha inicial se muestra pausada; la simulación todavía no está conectada al mapa.
 
@@ -26,3 +26,6 @@ Zoom nativo moderado (factor 2, movimiento máximo por fotograma 0.04, inercia 0
 
 ### Caché de texturas (alpha.8)
 Antes de descargar o dibujar una tesela, se busca el PNG final en una caché RAM LRU de 500 entradas y en IndexedDB, con límite de 2 GiB de archivos comprimidos (sujeto a cuota del navegador). La codificación PNG sin pérdida se realiza en el trabajador cuando es compatible; las teselas recuperadas solo se decodifican. Las escrituras persistentes son asíncronas. La clave incluye versión del renderizado, zoom y coordenadas; los trabajos duplicados se aplazan. La caché permanece entre partidas y reinicios salvo borrado o expulsión por el navegador. Si falla el almacenamiento, el juego sigue funcionando. No se guardan las teselas que usan una profundidad provisional por fallo de red. No cambia la resolución ni la velocidad de zoom.
+
+### Recuperación de teselas (alpha.9)
+Si falla la tesela exacta, se reintenta y se busca un padre disponible hasta tres niveles por encima; no se persiste el detalle provisional. Se intenta el modo compatible si el worker falla. El acceso a IndexedDB tiene un límite de espera de 1,5 s. Se conserva la máscara de agua, la caché y el zoom. Los errores reales se registran con coordenadas y causa en consola; el aviso de respaldo se muestra tras agotarse los reintentos. Las teselas padre recortadas pueden mostrar menor detalle temporalmente.

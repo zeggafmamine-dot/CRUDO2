@@ -27,7 +27,7 @@ function database(){
  return opening;
 }
 export function memoryTile(key){return ram.get(key);}
-export async function diskTile(key){
+async function readDiskTile(key){
  const db=await database();if(!db)return;
  return new Promise(resolve=>{
   try{
@@ -41,6 +41,11 @@ export async function diskTile(key){
    r.onerror=()=>resolve(undefined);tx.onabort=()=>resolve(undefined);
   }catch{resolve(undefined);}
  });
+}
+export async function diskTile(key){
+ let timeout;
+ try{return await Promise.race([readDiskTile(key),new Promise(resolve=>{timeout=setTimeout(()=>resolve(undefined),1500);})]);}
+ finally{clearTimeout(timeout);}
 }
 // Keep total compressed bytes in an atomic transaction. Prune oldest entries
 // before inserting; browser quota failures never prevent the map from rendering.
