@@ -18,14 +18,10 @@ function depthFor(x,y,z){
 self.onmessage=async({data:{id,image,x,y,z}})=>{
  try{
   const mask=await getWaterMask(),land=rasterLandMask(mask,x,y,z);
-  const needsDepth=z>10&&land.some(alpha=>alpha<255);
-  const depth=needsDepth?await depthFor(x,y,z):null;
+  const depth=z>10&&land.some(alpha=>alpha<255)?await depthFor(x,y,z):null;
   const tile=paintTile(image,x,y,z,land,depth);
-  // Encode losslessly off the main thread. Never persist temporary depth fallback.
-  let blob=null;
-  if(!needsDepth||depth){try{blob=await tile.convertToBlob({type:'image/png'});}catch{}}
   const output=tile.transferToImageBitmap();
-  self.postMessage({id,image:output,blob},[output]);
+  self.postMessage({id,image:output},[output]);
  }catch(error){self.postMessage({id,error:error.message||String(error)});}
  finally{image.close();}
 };

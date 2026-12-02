@@ -57,26 +57,15 @@ async function imagery(C,kind,id){
  current.imageryLayers.removeAll();
  if(polarBase)current.imageryLayers.addImageryProvider(polarBase);
  current.imageryLayers.addImageryProvider(provider);
- let errors=0, lastError='';
- const failed=new Set();
- const normalStatus=kind==='crudo'?'CRUDO · terreno dibujado y relieve sombreado':kind==='photo'?'Globo terrestre · NASA Blue Marble':'Globo terrestre · Natural Earth II';
- if(kind==='crudo')provider.onTileReady=(recovered,x,y,z)=>{
+ let errors=0;
+ provider.errorEvent.addEventListener(()=>{
   if(id!==generation||revision!==layerRevision||current!==viewer)return;
-  failed.delete(z+'/'+x+'/'+y);
-  if(failed.size===0){status(normalStatus);el('worldStatus').title='';el('worldRetry').hidden=true;}
- };
- provider.errorEvent.addEventListener(error=>{
-  if(id!==generation||revision!==layerRevision||current!==viewer)return;
-  lastError=error.error?.message||error.message||'Error de conexión';
-  console.warn('CRUDO: error cartográfico',error.x,error.y,error.level,lastError);
-  if(kind==='crudo'&&error.timesRetried<1){error.retry=true;return;}
-  if(kind==='crudo')failed.add(error.level+'/'+error.x+'/'+error.y);
   if(++errors===3&&kind==='photo'){
    el('worldImagery').value='natural';
    imagery(C,'natural',id).catch(e=>{status('No se pudo cargar el mapa: '+e.message);el('worldRetry').hidden=false;});
-  }else if((kind==='crudo'&&failed.size>=3)||(kind!=='crudo'&&errors===3)){status(kind==='crudo'?'Detalle no disponible · se conserva el mapa base':'Error en las teselas. Revisa la conexión.');el('worldStatus').title=lastError;el('worldRetry').hidden=false;}
+  }else if(errors===3){status(kind==='crudo'?'Algunas teselas no están disponibles · mapa de respaldo visible':'Error en las teselas. Revisa la conexión.');el('worldRetry').hidden=false;}
  });
- status(normalStatus);el('worldStatus').title='';
+ status(kind==='crudo'?'CRUDO · terreno dibujado y relieve sombreado':kind==='photo'?'Globo terrestre · NASA Blue Marble':'Globo terrestre · Natural Earth II');
  current.scene.requestRender();
 }
 function stopZoom(){if(zoomFrame)cancelAnimationFrame(zoomFrame);zoomFrame=0;zoomCredit=0;zoomLast=0;}
